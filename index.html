@@ -1,0 +1,1398 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <!-- O YouTube exige o Referer de quem embute o player (erro 153 sem ele). -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="icon" href="data:," />
+    <title>Player Discreto</title>
+    <style>
+      * { box-sizing: border-box; }
+      :root {
+        --bg: #0b0b0d;
+        --surface: #141417;
+        --surface2: #1d1d21;
+        --border: #2a2a30;
+        --text: #e8e8ea;
+        --dim: #a7a7ae;
+        --faint: #6d6d75;
+        --accent: #7fb069;
+        --on-accent: #0e150b;
+        --warn: #e0b15c;
+        --radius: 12px;
+      }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        display: flex;
+        flex-direction: column;
+        min-height: 100dvh;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      button { font: inherit; cursor: pointer; background: none; border: none; color: inherit; min-height: 2.75rem; }
+      input { font: inherit; }
+      [hidden] { display: none !important; }
+
+      .hidden-hosts {
+        position: fixed; bottom: 0; left: 0; width: 2px; height: 2px;
+        overflow: hidden; opacity: 0.01; pointer-events: none;
+      }
+
+      header {
+        display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+        padding: 0.5rem 1rem 0;
+      }
+      #currentName {
+        max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        padding: 0.5rem; text-align: left; font-size: 0.875rem; color: var(--dim);
+        border-radius: 999px;
+      }
+      #currentName .src { color: var(--faint); }
+      .header-actions { display: flex; align-items: center; gap: 0.25rem; }
+      .icon-btn {
+        width: 2.75rem; height: 2.75rem; display: flex; align-items: center; justify-content: center;
+        border-radius: 999px; color: var(--dim); flex-shrink: 0;
+      }
+      .icon-btn:active { background: var(--surface2); }
+
+      main {
+        flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 2rem; padding: 1.5rem 1.5rem 2rem; width: 100%;
+      }
+
+      /* estado vazio / formulário */
+      .empty { width: 100%; max-width: 28rem; }
+      .empty h1 { font-size: 1.125rem; font-weight: 400; text-align: center; margin: 0; }
+      .empty .sub { margin: 0.5rem 0 0; text-align: center; font-size: 0.875rem; color: var(--dim); line-height: 1.5; }
+      .preset-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1.5rem; }
+      .preset-btn {
+        display: flex; align-items: center; gap: 0.875rem; width: 100%; text-align: left;
+        border: 1px solid var(--border); border-radius: var(--radius);
+        background: var(--surface); padding: 0.875rem 1rem;
+      }
+      .preset-btn:active { background: var(--surface2); }
+      .preset-btn .play-ico { color: var(--accent); display: flex; flex-shrink: 0; }
+      .preset-btn .preset-name { display: block; font-size: 0.9375rem; color: var(--text); }
+      .preset-btn .preset-desc { display: block; font-size: 0.75rem; color: var(--faint); margin-top: 0.125rem; line-height: 1.45; }
+      .home-divider {
+        display: flex; align-items: center; gap: 0.75rem; margin-top: 1.75rem;
+        font-size: 0.75rem; color: var(--faint);
+      }
+      .home-divider::before, .home-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+      .home-section-title { font-size: 0.8125rem; font-weight: 600; color: var(--dim); margin: 1.75rem 0 0; }
+      .add-form { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1.5rem; }
+      .add-form label { font-size: 0.875rem; color: var(--dim); display: block; }
+      .add-form input[type="text"] {
+        margin-top: 0.25rem; width: 100%; border-radius: var(--radius);
+        background: var(--surface2); padding: 0.75rem; font-size: 0.875rem; color: var(--text);
+        border: 1px solid var(--border); outline: none;
+      }
+      .add-form input[type="text"]:focus { border-color: var(--accent); }
+      .add-form input::placeholder { color: var(--faint); }
+      .form-error { font-size: 0.875rem; color: var(--warn); margin: 0; }
+      .primary-btn {
+        border-radius: var(--radius); background: var(--accent); color: var(--on-accent);
+        padding: 0.75rem 1rem; font-size: 0.875rem; font-weight: 600; width: 100%;
+      }
+      .primary-btn:active { opacity: 0.85; }
+
+      .download-box {
+        margin-top: 2rem; border: 1px solid var(--border); border-radius: var(--radius);
+        background: var(--surface); padding: 1rem;
+      }
+      .download-box h2 { font-size: 0.9375rem; font-weight: 600; margin: 0 0 0.375rem; }
+      .download-box p { font-size: 0.8125rem; color: var(--dim); line-height: 1.55; margin: 0 0 0.875rem; }
+      .download-btn {
+        display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+        width: 100%; border-radius: var(--radius); border: 1px solid var(--border);
+        background: var(--surface2); color: var(--text);
+        padding: 0.75rem 1rem; font-size: 0.875rem; font-weight: 600;
+      }
+      .download-btn:active { opacity: 0.85; }
+
+      /* player */
+      .player { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2rem; }
+      .track-box { min-height: 4rem; width: 100%; max-width: 36rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; }
+      #trackTitle {
+        margin: 0; font-size: 1rem; font-weight: 300; color: var(--dim); line-height: 1.45;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      }
+      #notice { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--warn); max-width: 32rem; line-height: 1.5; }
+      #noticeAction { margin: 0.75rem 0 0; }
+      #noticeLink { color: var(--accent); font-size: 0.875rem; text-decoration: underline; text-underline-offset: 3px; }
+      .controls { display: flex; align-items: center; gap: 1.5rem; }
+      @media (min-width: 640px) { .controls { gap: 2.5rem; } }
+      .skip-btn {
+        width: 4rem; height: 4rem; border-radius: 999px; border: 1px solid var(--border);
+        color: var(--dim); display: flex; align-items: center; justify-content: center;
+      }
+      .skip-btn:active { background: var(--surface2); }
+      .play-btn {
+        width: 6rem; height: 6rem; border-radius: 999px; background: var(--surface2);
+        border: 1px solid var(--border); color: var(--text);
+        display: flex; align-items: center; justify-content: center;
+      }
+      .play-btn:active { background: #26262b; }
+      .play-btn .shift { margin-left: 0.25rem; display: flex; }
+      .spin { animation: spin 0.9s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+
+      .seek-box, .volume-box { width: 100%; max-width: 36rem; }
+      .times { margin-top: 0.25rem; display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+      .volume-box { display: flex; align-items: center; gap: 0.75rem; }
+      .volume-box .icon-btn { width: 2.75rem; height: 2.75rem; }
+      #volumePct { width: 2.5rem; text-align: right; font-size: 0.75rem; color: var(--faint); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+      #spotifyVolumeNote { margin: -1.25rem 0 0; text-align: center; font-size: 0.75rem; color: var(--faint); }
+
+      input[type="range"] {
+        -webkit-appearance: none; appearance: none; width: 100%; height: 2rem;
+        background: transparent; cursor: pointer; margin: 0;
+      }
+      input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: var(--border); }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 999px;
+        background: var(--dim); margin-top: -6px; border: none;
+      }
+      input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: var(--border); }
+      input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 999px; background: var(--dim); border: none; }
+      input[type="range"]:disabled { opacity: 0.35; cursor: default; }
+
+      /* painel de listas */
+      .panel-overlay {
+        position: fixed; inset: 0; z-index: 20; overflow-y: auto;
+        background: rgba(0,0,0,0.7); padding: 0 1rem;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .panel {
+        margin: 2rem auto; width: 100%; max-width: 32rem; border-radius: var(--radius);
+        background: var(--surface); padding: 1.25rem; border: 1px solid var(--border);
+      }
+      .panel-head { display: flex; align-items: center; justify-content: space-between; }
+      .panel-head h2 { font-size: 1rem; font-weight: 600; margin: 0; }
+      .playlist-list { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+      .playlist-list li { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+      .playlist-list li:last-child { border-bottom: none; }
+      .row { display: flex; align-items: center; gap: 0.25rem; }
+      .row-play {
+        flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem;
+        border-radius: var(--radius); padding: 0.5rem; text-align: left;
+      }
+      .row-play:active { background: var(--surface2); }
+      .row-play .play-ico { color: var(--dim); display: flex; flex-shrink: 0; }
+      .row-play.current .play-ico { color: var(--accent); }
+      .row-text { min-width: 0; }
+      .row-name { display: block; font-size: 0.875rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .row-src { display: block; font-size: 0.75rem; color: var(--faint); margin-top: 0.125rem; }
+      .row .icon-btn { width: 2.75rem; height: 2.75rem; }
+      .inline-form { display: flex; gap: 0.5rem; padding: 0.25rem 0.5rem 0; }
+      .inline-form input {
+        flex: 1; min-width: 0; border-radius: var(--radius); background: var(--surface2);
+        padding: 0.5rem 0.75rem; font-size: 0.875rem; color: var(--text);
+        border: 1px solid var(--border); outline: none;
+      }
+      .inline-form input:focus { border-color: var(--accent); }
+      .small-btn { border-radius: var(--radius); padding: 0.5rem 1rem; font-size: 0.875rem; flex-shrink: 0; }
+      .small-btn.accent { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+      .small-btn.ghost { color: var(--dim); border: 1px solid var(--border); }
+      .small-btn.danger { background: rgba(127,29,29,0.7); color: #fee2e2; font-weight: 600; }
+      .confirm-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem 0; }
+      .confirm-row p { flex: 1; font-size: 0.875rem; color: var(--dim); margin: 0; }
+      .panel-section { margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1.25rem; }
+      .panel-section h3 { font-size: 0.875rem; font-weight: 600; color: var(--dim); margin: 0; }
+      .panel-section .add-form { margin-top: 0.75rem; }
+      .fine-print { margin-top: 1rem; font-size: 0.75rem; line-height: 1.6; color: var(--faint); }
+      .fine-print + .fine-print { margin-top: 0.5rem; }
+
+      /* tela apagada */
+      #blackout {
+        position: fixed; inset: 0; z-index: 30; background: #000; width: 100%;
+        display: flex; align-items: flex-end; justify-content: center;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      #blackout .dot { width: 6px; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.15); margin-bottom: 1.5rem; }
+
+      #toast {
+        position: fixed; left: 50%; transform: translateX(-50%); z-index: 40;
+        bottom: calc(1.5rem + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+        border-radius: 999px; padding: 0.625rem 1.125rem; font-size: 0.875rem;
+        max-width: calc(100vw - 2rem); text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hidden-hosts" aria-hidden="true">
+      <div id="ytHost"></div>
+      <div id="spotifyHost"></div>
+    </div>
+
+    <header>
+      <button type="button" id="currentName" hidden></button>
+      <span id="headerSpacer"></span>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="btnLists" aria-label="Minhas listas">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnAdd" aria-label="Adicionar playlist">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnDownloadTop" aria-label="Baixar o arquivo do player para o PC">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnBlackout" aria-label="Apagar a tela (a música continua)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c7 0 10 7 10 7a17.6 17.6 0 0 1-3.2 3.7M6.6 6.9A16.9 16.9 0 0 0 2 12s3 7 10 7c1.5 0 2.9-.3 4.1-.8M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="empty" id="emptyState">
+        <h1>O que você quer ouvir?</h1>
+        <p class="sub">Escolha um mix pronto ou cole o link da sua playlist. Depois é só play, pause, avançar e volume — sem a tela deles.</p>
+
+        <div class="preset-list" id="presetListHome"></div>
+
+        <div id="homeUserLists" hidden>
+          <h2 class="home-section-title">Suas listas</h2>
+          <div class="preset-list" id="userListHome" style="margin-top:0.75rem"></div>
+        </div>
+
+        <div class="home-divider">ou cole o link da sua playlist</div>
+        <form class="add-form" data-add-form style="margin-top:1.25rem">
+          <div>
+            <label>Link da playlist
+              <input type="text" class="url-input" inputmode="url" autocomplete="off"
+                placeholder="https://www.youtube.com/playlist?list=… ou https://open.spotify.com/playlist/…" />
+            </label>
+          </div>
+          <div>
+            <label>Nome (opcional)
+              <input type="text" class="name-input" autocomplete="off" placeholder="Ex.: Para trabalhar" />
+            </label>
+          </div>
+          <p class="form-error" role="alert" hidden></p>
+          <button type="submit" class="primary-btn">Salvar e tocar</button>
+        </form>
+
+        <div class="download-box">
+          <h2>Para usar no PC do trabalho</h2>
+          <p>Baixe o arquivo do player e abra ele com dois cliques no navegador — sem login, sem instalar nada. Os mixes prontos já vão dentro dele, junto com as listas que você adicionar aqui. Se adicionar outra lista depois, baixe de novo para atualizar o arquivo. Atenção: o YouTube pode bloquear o player embutido em arquivo local (limitação dele desde 2025); se os mixes não tocarem no arquivo, use a versão online do player (endereço https) para o YouTube — listas do Spotify tocam no arquivo normalmente.</p>
+          <button type="button" class="download-btn" data-download>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
+            Baixar arquivo do player
+          </button>
+        </div>
+      </section>
+
+      <section class="player" id="playerState" hidden>
+        <div class="track-box">
+          <p id="trackTitle" aria-live="polite"></p>
+          <p id="notice" role="alert" hidden></p>
+          <p id="noticeAction" hidden><a id="noticeLink" href="#" target="_blank" rel="noopener"></a></p>
+        </div>
+
+        <div class="controls">
+          <button type="button" class="skip-btn" id="btnPrev" aria-label="Voltar">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 6.7v10.6c0 .72-.8 1.16-1.42.78l-7.4-5.3a.95.95 0 0 1 0-1.56l7.4-5.3A.95.95 0 0 1 18 6.7ZM5.5 5h2v14h-2z"/></svg>
+          </button>
+          <button type="button" class="play-btn" id="btnPlay" aria-label="Tocar"></button>
+          <button type="button" class="skip-btn" id="btnNext" aria-label="Avançar">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6.7v10.6c0 .72.8 1.16 1.42.78l7.4-5.3a.95.95 0 0 0 0-1.56l-7.4-5.3A.95.95 0 0 0 6 6.7ZM16.5 5h2v14h-2z"/></svg>
+          </button>
+        </div>
+
+        <div class="seek-box">
+          <input type="range" id="seek" aria-label="Posição da música" min="0" max="0" value="0" disabled />
+          <div class="times"><span id="posLabel">0:00</span><span id="durLabel">—</span></div>
+        </div>
+
+        <div class="volume-box">
+          <button type="button" class="icon-btn" id="btnMute" aria-label="Silenciar"></button>
+          <input type="range" id="volume" aria-label="Volume" min="0" max="100" value="70" />
+          <span id="volumePct">70%</span>
+        </div>
+        <p id="spotifyVolumeNote" hidden>No Spotify, o volume é o do aparelho (ele não deixa controlar por fora).</p>
+      </section>
+    </main>
+
+    <div class="panel-overlay" id="panelOverlay" role="dialog" aria-label="Minhas listas" hidden>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Listas</h2>
+          <button type="button" class="icon-btn" id="btnClosePanel" aria-label="Fechar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <h3 class="home-section-title" style="margin-top:1rem">Mixes prontos</h3>
+        <div class="preset-list" id="presetListPanel" style="margin-top:0.75rem"></div>
+
+        <h3 class="home-section-title">Minhas listas</h3>
+        <ul class="playlist-list" id="playlistList"></ul>
+        <p class="fine-print" id="noUserLists" style="margin-top:0.5rem">Nenhuma lista sua ainda — adicione pelo link abaixo.</p>
+
+        <div class="panel-section">
+          <h3>Adicionar a sua</h3>
+          <form class="add-form" data-add-form>
+            <div>
+              <label>Link da playlist
+                <input type="text" class="url-input" inputmode="url" autocomplete="off"
+                  placeholder="https://www.youtube.com/playlist?list=… ou https://open.spotify.com/playlist/…" />
+              </label>
+            </div>
+            <div>
+              <label>Nome (opcional)
+                <input type="text" class="name-input" autocomplete="off" placeholder="Ex.: Para trabalhar" />
+              </label>
+            </div>
+            <p class="form-error" role="alert" hidden></p>
+            <button type="submit" class="primary-btn">Salvar e tocar</button>
+          </form>
+        </div>
+
+        <div class="panel-section">
+          <h3>Arquivo para o PC</h3>
+          <p class="fine-print" style="margin-top:0.5rem">Baixe o player como um arquivo único e abra no navegador do PC, sem login. Os mixes prontos e suas listas atuais vão dentro do arquivo; depois de adicionar ou apagar listas, baixe de novo para atualizar.</p>
+          <button type="button" class="download-btn" data-download style="margin-top:0.875rem">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
+            Baixar arquivo do player
+          </button>
+          <p class="fine-print">Arquivo local e YouTube: desde 2025 o YouTube exige que a página do player esteja num endereço https; abrindo o arquivo direto do PC, ele pode bloquear os mixes (erro 153). Se acontecer, ouça pela versão online do player (endereço https, como o GitHub Pages), onde toca normal — na tela do player aparece um botão para abrir a playlist direto no YouTube. No arquivo local, listas do Spotify tocam normalmente.</p>
+          <p class="fine-print">No YouTube, playlist pública toca inteira. No Spotify, se você não estiver logado nele neste navegador, ele pode tocar só a prévia de 30 segundos de cada música — é limite do Spotify.</p>
+          <p class="fine-print">Teclas: espaço = play/pause · ←/→ = voltar/avançar · ↑/↓ = volume · Esc = fechar/apagar menos.</p>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" id="blackout" aria-label="Tela apagada. Toque para voltar ao player" hidden>
+      <span class="dot" aria-hidden="true"></span>
+    </button>
+
+    <div id="toast" role="status" hidden></div>
+
+    <script id="app-script">
+      "use strict";
+
+      /* Dados que viajam dentro do arquivo baixado (listas, volume, última lista). */
+      var DADOS_EMBUTIDOS = /*__DADOS__*/{"playlists":[],"volume":70,"currentId":null}/*__FIM_DADOS__*/;
+
+      /* Cópia do próprio documento, capturada antes de qualquer interação,
+         para gerar o arquivo baixável com as listas atuais embutidas. */
+      var SOURCE = (function () {
+        var html = "<!doctype html>\n" + document.documentElement.outerHTML;
+        try {
+          var doc = new DOMParser().parseFromString(html, "text/html");
+          var scripts = doc.querySelectorAll("script");
+          for (var i = 0; i < scripts.length; i++) {
+            if (scripts[i].id !== "app-script") scripts[i].remove();
+          }
+          return "<!doctype html>\n" + doc.documentElement.outerHTML;
+        } catch (e) {
+          return html;
+        }
+      })();
+
+      /* ---------- mixes prontos (playlists reais do YouTube) ---------- */
+      var PRESETS = [
+        {
+          id: -1, preset: true, source: "youtube",
+          name: "Rock nacional",
+          desc: "Anos 80/90 · Legião Urbana, Paralamas, Titãs, Engenheiros…",
+          url: "https://www.youtube.com/playlist?list=PL2buzqfvBT8ipQI9pIJ7bTL8YVmM7A0V-"
+        },
+        {
+          id: -2, preset: true, source: "youtube",
+          name: "Relaxar e estudar",
+          desc: "Lofi tranquilo para focar e trabalhar",
+          url: "https://www.youtube.com/playlist?list=PLhMUh_yaozvYH3ftYchXHZM5f42Kzb71m"
+        },
+        {
+          id: -3, preset: true, source: "youtube",
+          name: "Jazz",
+          desc: "Mix relaxante de jazz, clássico e moderno",
+          url: "https://www.youtube.com/playlist?list=PL9tY0BWXOZFvLj_3oXxwtbrU9LZwwpYnX"
+        }
+      ];
+
+      /* ---------- estado ---------- */
+      var playlists = PRESETS.slice();
+      var currentId = null;
+      var started = false;
+      var volume = 70;
+      var playing = false;
+      var loading = false;
+      var position = 0;
+      var duration = 0;
+      var trackTitle = "";
+      var editingId = null;
+      var confirmDeleteId = null;
+      var nextId = 1;
+      var mountToken = 0;
+
+      var ytPlayer = null;
+      var ytFailed = false;    /* player morto: o próximo play remonta do zero */
+      var ytConfirmed = false; /* o player já respondeu algum evento */
+      var spotifyController = null;
+      /* Arquivo aberto direto do PC: sem origem https, o YouTube não recebe
+         Referer e pode recusar o player embutido (erro 153, desde 2025). */
+      var IS_FILE = window.location.protocol === "file:";
+      var spotifyState = { position: 0, duration: 0 };
+
+      if (DADOS_EMBUTIDOS && Array.isArray(DADOS_EMBUTIDOS.playlists)) {
+        var embeddedUser = DADOS_EMBUTIDOS.playlists.filter(function (p) {
+          return p && typeof p.url === "string" && parseLink(p.url);
+        }).map(function (p) {
+          var parsed = parseLink(p.url);
+          return {
+            id: typeof p.id === "number" && p.id > 0 ? p.id : nextId++,
+            name: typeof p.name === "string" && p.name ? p.name : defaultName(parsed),
+            url: p.url,
+            source: parsed.source
+          };
+        });
+        embeddedUser.forEach(function (p) { if (p.id >= nextId) nextId = p.id + 1; });
+        playlists = PRESETS.concat(embeddedUser);
+        if (typeof DADOS_EMBUTIDOS.volume === "number") {
+          volume = Math.min(100, Math.max(0, DADOS_EMBUTIDOS.volume));
+        }
+        currentId = DADOS_EMBUTIDOS.currentId;
+      }
+
+      function current() {
+        for (var i = 0; i < playlists.length; i++) {
+          if (playlists[i].id === currentId) return playlists[i];
+        }
+        return null;
+      }
+
+      function userPlaylists() {
+        return playlists.filter(function (p) { return !p.preset; });
+      }
+
+      /* ---------- links ---------- */
+      function parseLink(raw) {
+        var text = String(raw || "").trim();
+        if (!text) return null;
+        var uri = text.match(/^spotify:(playlist|album|track|artist|episode|show):([A-Za-z0-9]+)$/);
+        if (uri) return { source: "spotify", uri: "spotify:" + uri[1] + ":" + uri[2] };
+        var url;
+        try {
+          url = new URL(/^https?:\/\//i.test(text) ? text : "https://" + text);
+        } catch (e) { return null; }
+        var host = url.hostname.replace(/^www\./, "").replace(/^m\./, "");
+        if (host === "open.spotify.com") {
+          var m = url.pathname.match(/\/(?:intl-[a-z-]+\/)?(playlist|album|track|artist|episode|show)\/([A-Za-z0-9]+)/);
+          if (m) return { source: "spotify", uri: "spotify:" + m[1] + ":" + m[2] };
+          return null;
+        }
+        if (host === "youtube.com" || host === "music.youtube.com" ||
+            host === "youtube-nocookie.com" || host === "youtu.be") {
+          var listId = url.searchParams.get("list");
+          var videoId = url.searchParams.get("v");
+          if (!videoId) {
+            var vm = host === "youtu.be"
+              ? url.pathname.match(/^\/([A-Za-z0-9_-]{6,})/)
+              : url.pathname.match(/^\/(?:shorts|live|embed|v)\/([A-Za-z0-9_-]{6,})/);
+            if (vm) videoId = vm[1];
+          }
+          if (listId || videoId) return { source: "youtube", listId: listId, videoId: videoId };
+          return null;
+        }
+        return null;
+      }
+
+      function defaultName(parsed) {
+        return parsed && parsed.source === "spotify" ? "Playlist do Spotify" : "Playlist do YouTube";
+      }
+
+      function fmtTime(sec) {
+        if (!isFinite(sec) || sec < 0) return "0:00";
+        var s = Math.floor(sec);
+        var h = Math.floor(s / 3600);
+        var m = Math.floor((s % 3600) / 60);
+        var r = s % 60;
+        var mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+        return (h > 0 ? h + ":" : "") + mm + ":" + String(r).padStart(2, "0");
+      }
+
+      /* ---------- APIs externas ---------- */
+      var ytApiPromise = null;
+      function loadYouTubeApi() {
+        if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+        if (ytApiPromise) return ytApiPromise;
+        ytApiPromise = new Promise(function (resolve, reject) {
+          var done = false;
+          function finish() {
+            if (done) return;
+            done = true;
+            clearInterval(poll);
+            resolve(window.YT);
+          }
+          function fail() {
+            if (done) return;
+            done = true;
+            clearInterval(poll);
+            ytApiPromise = null; /* sem isto, "toque no play" nunca tenta de novo */
+            reject(new Error("yt-api"));
+          }
+          var prev = window.onYouTubeIframeAPIReady;
+          window.onYouTubeIframeAPIReady = function () {
+            if (prev) prev();
+            finish();
+          };
+          var poll = setInterval(function () {
+            if (window.YT && window.YT.Player) finish();
+          }, 250);
+          var script = document.createElement("script");
+          script.src = "https://www.youtube.com/iframe_api";
+          script.onerror = fail;
+          document.head.appendChild(script);
+          setTimeout(fail, 10000);
+        });
+        return ytApiPromise;
+      }
+
+      var spotifyApiPromise = null;
+      function loadSpotifyApi() {
+        if (window.__spotifyIframeApi) return Promise.resolve(window.__spotifyIframeApi);
+        if (spotifyApiPromise) return spotifyApiPromise;
+        spotifyApiPromise = new Promise(function (resolve, reject) {
+          var done = false;
+          function fail() {
+            if (done) return;
+            done = true;
+            spotifyApiPromise = null;
+            reject(new Error("spotify-api"));
+          }
+          window.onSpotifyIframeApiReady = function (api) {
+            done = true;
+            window.__spotifyIframeApi = api;
+            resolve(api);
+          };
+          var script = document.createElement("script");
+          script.src = "https://open.spotify.com/embed/iframe-api/v1";
+          script.async = true;
+          script.onerror = fail;
+          document.head.appendChild(script);
+          setTimeout(fail, 15000);
+        });
+        return spotifyApiPromise;
+      }
+
+      /* ---------- elementos ---------- */
+      function $(id) { return document.getElementById(id); }
+      var els = {
+        currentName: $("currentName"),
+        headerSpacer: $("headerSpacer"),
+        emptyState: $("emptyState"),
+        playerState: $("playerState"),
+        trackTitle: $("trackTitle"),
+        notice: $("notice"),
+        noticeAction: $("noticeAction"),
+        noticeLink: $("noticeLink"),
+        btnPlay: $("btnPlay"),
+        seek: $("seek"),
+        posLabel: $("posLabel"),
+        durLabel: $("durLabel"),
+        volume: $("volume"),
+        volumePct: $("volumePct"),
+        btnMute: $("btnMute"),
+        spotifyVolumeNote: $("spotifyVolumeNote"),
+        panelOverlay: $("panelOverlay"),
+        playlistList: $("playlistList"),
+        presetListHome: $("presetListHome"),
+        presetListPanel: $("presetListPanel"),
+        homeUserLists: $("homeUserLists"),
+        userListHome: $("userListHome"),
+        noUserLists: $("noUserLists"),
+        blackout: $("blackout"),
+        toast: $("toast"),
+        ytHost: $("ytHost"),
+        spotifyHost: $("spotifyHost")
+      };
+
+      var ICONS = {
+        play: '<span class="shift"><svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.5-6.86a1.03 1.03 0 0 0 0-1.76L9.56 4.26A1.03 1.03 0 0 0 8 5.14Z"/></svg></span>',
+        pause: '<svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
+        spinner: '<svg class="spin" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>',
+        volume: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/></svg>',
+        mute: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Zm5 4 5 6m0-6-5 6"/></svg>',
+        playSmall: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.5-6.86a1.03 1.03 0 0 0 0-1.76L9.56 4.26A1.03 1.03 0 0 0 8 5.14Z"/></svg>',
+        pencil: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.9 4.1a2.1 2.1 0 0 1 3 3L8 19l-4.2 1.2L5 16 16.9 4.1Z"/></svg>',
+        trash: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7"/></svg>'
+      };
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+
+      /* ---------- render ---------- */
+      function presetButtonsHtml() {
+        var cur = current();
+        return PRESETS.map(function (p) {
+          var isCur = started && cur && cur.id === p.id;
+          return '<button type="button" class="preset-btn" data-preset-id="' + p.id + '" aria-label="Tocar mix ' + escapeHtml(p.name) + '">' +
+            '<span class="play-ico">' + ICONS.playSmall + "</span>" +
+            '<span><span class="preset-name">' + escapeHtml(p.name) + (isCur ? " · tocando agora" : "") + "</span>" +
+            '<span class="preset-desc">' + escapeHtml(p.desc) + "</span></span></button>";
+        }).join("");
+      }
+
+      function render() {
+        var cur = current();
+        var showPlayer = started && !!cur;
+        els.emptyState.hidden = showPlayer;
+        els.playerState.hidden = !showPlayer;
+        els.presetListHome.innerHTML = presetButtonsHtml();
+        els.presetListPanel.innerHTML = presetButtonsHtml();
+        var mine = userPlaylists();
+        els.homeUserLists.hidden = mine.length === 0;
+        els.noUserLists.hidden = mine.length > 0;
+        els.userListHome.innerHTML = mine.map(function (p) {
+          return '<button type="button" class="preset-btn" data-user-id="' + p.id + '" aria-label="Tocar ' + escapeHtml(p.name) + '">' +
+            '<span class="play-ico">' + ICONS.playSmall + "</span>" +
+            '<span><span class="preset-name">' + escapeHtml(p.name) + "</span>" +
+            '<span class="preset-desc">' + (p.source === "spotify" ? "Spotify" : "YouTube") + "</span></span></button>";
+        }).join("");
+
+        if (showPlayer) {
+          els.currentName.hidden = false;
+          els.headerSpacer.hidden = true;
+          els.currentName.innerHTML = escapeHtml(cur.name) +
+            ' <span class="src">· ' + (cur.source === "spotify" ? "Spotify" : "YouTube") + "</span>";
+          els.currentName.setAttribute("aria-label", "Playlist atual: " + cur.name + ". Abrir listas");
+        } else {
+          els.currentName.hidden = true;
+          els.headerSpacer.hidden = false;
+        }
+
+        els.trackTitle.textContent = trackTitle || (cur ? cur.name : "");
+        els.btnPlay.innerHTML = loading && !playing ? ICONS.spinner : playing ? ICONS.pause : ICONS.play;
+        els.btnPlay.setAttribute("aria-label", playing ? "Pausar" : "Tocar");
+
+        var dur = duration > 0 ? Math.floor(duration) : 0;
+        els.seek.max = String(dur);
+        els.seek.value = String(Math.min(Math.floor(position), dur));
+        els.seek.disabled = duration <= 0;
+        els.posLabel.textContent = fmtTime(position);
+        els.durLabel.textContent = duration > 0 ? fmtTime(duration) : "—";
+
+        var isSpotify = cur && cur.source === "spotify";
+        els.volume.value = String(volume);
+        els.volume.disabled = !!isSpotify;
+        els.volumePct.textContent = isSpotify ? "" : volume + "%";
+        els.btnMute.innerHTML = volume === 0 ? ICONS.mute : ICONS.volume;
+        els.btnMute.setAttribute("aria-label", volume === 0 ? "Reativar som" : "Silenciar");
+        els.spotifyVolumeNote.hidden = !isSpotify;
+
+        renderList();
+        updateMediaSession();
+      }
+
+      function renderList() {
+        var cur = current();
+        var html = "";
+        userPlaylists().forEach(function (p) {
+          var isCur = started && cur && cur.id === p.id;
+          html += "<li>" +
+            '<div class="row">' +
+              '<button type="button" class="row-play' + (isCur ? " current" : "") + '" data-action="play" data-id="' + p.id + '" aria-label="Tocar ' + escapeHtml(p.name) + '">' +
+                '<span class="play-ico">' + ICONS.playSmall + "</span>" +
+                '<span class="row-text"><span class="row-name">' + escapeHtml(p.name) + "</span>" +
+                '<span class="row-src">' + (p.source === "spotify" ? "Spotify" : "YouTube") + (isCur ? " · tocando agora" : "") + "</span></span>" +
+              "</button>" +
+              '<button type="button" class="icon-btn" data-action="rename" data-id="' + p.id + '" aria-label="Renomear ' + escapeHtml(p.name) + '">' + ICONS.pencil + "</button>" +
+              '<button type="button" class="icon-btn" data-action="delete" data-id="' + p.id + '" aria-label="Apagar ' + escapeHtml(p.name) + '">' + ICONS.trash + "</button>" +
+            "</div>";
+          if (editingId === p.id) {
+            html += '<form class="inline-form" data-rename-form data-id="' + p.id + '">' +
+              '<input type="text" class="rename-input" aria-label="Novo nome da playlist" value="' + escapeHtml(p.name) + '" />' +
+              '<button type="submit" class="small-btn accent">Salvar</button></form>';
+          }
+          if (confirmDeleteId === p.id) {
+            html += '<div class="confirm-row"><p>Apagar “' + escapeHtml(p.name) + '”?</p>' +
+              '<button type="button" class="small-btn ghost" data-action="delete-cancel" data-id="' + p.id + '">Não</button>' +
+              '<button type="button" class="small-btn danger" data-action="delete-confirm" data-id="' + p.id + '">Apagar</button></div>';
+          }
+          html += "</li>";
+        });
+        els.playlistList.innerHTML = html;
+        var input = els.playlistList.querySelector(".rename-input");
+        if (input && editingId !== null) { input.focus(); input.select(); }
+      }
+
+      function setNotice(text, link) {
+        els.notice.textContent = text || "";
+        els.notice.hidden = !text;
+        if (text && link && link.href) {
+          els.noticeLink.href = link.href;
+          els.noticeLink.textContent = link.label || "Abrir";
+          els.noticeAction.hidden = false;
+        } else {
+          els.noticeAction.hidden = true;
+        }
+      }
+
+      function youtubeWatchUrl(parsed) {
+        if (parsed.listId) return "https://www.youtube.com/playlist?list=" + encodeURIComponent(parsed.listId);
+        if (parsed.videoId) return "https://www.youtube.com/watch?v=" + encodeURIComponent(parsed.videoId);
+        return "https://www.youtube.com";
+      }
+
+      function spotifyUrl(parsed) {
+        var parts = String(parsed.uri || "").split(":");
+        return parts.length === 3
+          ? "https://open.spotify.com/" + parts[1] + "/" + parts[2]
+          : "https://open.spotify.com";
+      }
+
+      var toastTimer = null;
+      function showToast(text) {
+        els.toast.textContent = text;
+        els.toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { els.toast.hidden = true; }, 4200);
+      }
+
+      /* ---------- player do YouTube: estado, erros e montagem ---------- */
+      function handleYtState(state, token) {
+        if (token !== mountToken) return;
+        ytConfirmed = true;
+        playing = state === 1;
+        if (state === 1 || state === 5 || state === 2) {
+          loading = false;
+          try {
+            var data = ytPlayer && ytPlayer.getVideoData && ytPlayer.getVideoData();
+            if (data && data.title) trackTitle = data.title;
+          } catch (e) {}
+        }
+        if (state === 3) loading = true;
+        render();
+      }
+
+      function handleYtError(code, token, parsed) {
+        if (token !== mountToken) return;
+        loading = false;
+        playing = false;
+        ytFailed = true;
+        var link = { href: youtubeWatchUrl(parsed), label: "Abrir esta playlist no YouTube" };
+        if (code === 153 || code === 152) {
+          setNotice(IS_FILE
+            ? "O YouTube não deixa tocar o player embutido a partir de um arquivo local (erro " + code + "): desde 2025 ele exige que a página esteja num endereço https. Para ouvir os mixes, use a versão online do player (https) — ou abra esta playlist direto no YouTube. Listas do Spotify tocam normalmente neste arquivo."
+            : "O YouTube recusou tocar dentro desta página (erro " + code + ", origem não identificada). Toque no play para tentar de novo ou abra a playlist direto no YouTube.",
+            link);
+        } else if (code === 101 || code === 150) {
+          setNotice("Esse vídeo ou playlist não permite tocar fora do YouTube. Tente outra lista ou abra direto no YouTube.", link);
+        } else if (code === 100) {
+          setNotice("Vídeo não encontrado ou privado. Confira o link.", link);
+        } else {
+          setNotice("O YouTube não conseguiu tocar isso agora. Toque no play para tentar de novo.", link);
+        }
+        render();
+      }
+
+      /* Embed direto (sem o script da API), controlado por postMessage.
+         É o caminho do arquivo local e o reserva quando o script da API
+         não carrega. Com identified=true, manda origin/widget_referrer
+         para o YouTube identificar quem embute — sem isso, página file://
+         não envia Referer e o player é recusado (erro 153). */
+      function mountYouTubeEmbed(token, parsed, autoplay, identified) {
+        try { if (ytPlayer && ytPlayer.destroy) ytPlayer.destroy(); } catch (e) {}
+        els.ytHost.innerHTML = "";
+        loading = true;
+        render();
+
+        var params = new URLSearchParams({
+          enablejsapi: "1",
+          autoplay: autoplay ? "1" : "0",
+          controls: "0", disablekb: "1", fs: "0",
+          iv_load_policy: "3", modestbranding: "1", playsinline: "1", rel: "0"
+        });
+        if (parsed.listId) params.set("list", parsed.listId);
+        if (identified) {
+          params.set("origin", "https://www.youtube-nocookie.com");
+          params.set("widget_referrer", "https://www.youtube-nocookie.com");
+        } else if (/^https?:$/.test(window.location.protocol)) {
+          params.set("origin", window.location.origin);
+        }
+
+        var iframe = document.createElement("iframe");
+        iframe.width = "320";
+        iframe.height = "180";
+        iframe.title = "Player do YouTube";
+        iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
+        iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+        iframe.src = "https://www.youtube-nocookie.com/embed/" +
+          (parsed.videoId ? encodeURIComponent(parsed.videoId) : "videoseries") +
+          "?" + params.toString();
+
+        var settled = false;
+        var handshake = null;
+        var readyTimer = null;
+
+        function send(func, args) {
+          try {
+            iframe.contentWindow.postMessage(
+              JSON.stringify({ event: "command", func: func, args: args }), "*");
+          } catch (e) {}
+        }
+        function handshakeSend() {
+          try {
+            iframe.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
+            ["onReady", "onStateChange", "onError"].forEach(function (ev) {
+              iframe.contentWindow.postMessage(
+                JSON.stringify({ event: "command", func: "addEventListener", args: [ev] }), "*");
+            });
+          } catch (e) {}
+        }
+
+        var adapter = {
+          _time: 0, _duration: 0, _title: "",
+          playVideo: function () { send("playVideo", []); },
+          pauseVideo: function () { send("pauseVideo", []); },
+          nextVideo: function () { send("nextVideo", []); },
+          previousVideo: function () { send("previousVideo", []); },
+          seekTo: function (sec) { adapter._time = sec; send("seekTo", [sec, true]); },
+          setVolume: function (v) { send("setVolume", [v]); },
+          mute: function () { send("mute", []); },
+          unMute: function () { send("unMute", []); },
+          getCurrentTime: function () { return adapter._time; },
+          getDuration: function () { return adapter._duration; },
+          getVideoData: function () { return { title: adapter._title }; },
+          destroy: function () {
+            window.removeEventListener("message", onMessage);
+            clearInterval(handshake);
+            clearTimeout(readyTimer);
+            iframe.remove();
+          }
+        };
+
+        function onMessage(e) {
+          if (e.source !== iframe.contentWindow) return;
+          var data = e.data;
+          if (typeof data === "string") {
+            try { data = JSON.parse(data); } catch (err) { return; }
+          }
+          if (!data || typeof data !== "object" || token !== mountToken) return;
+          if (data.event === "onError") {
+            var code = typeof data.info === "number" ? data.info : 0;
+            if ((code === 153 || code === 152) && IS_FILE && !identified) {
+              mountYouTubeEmbed(token, parsed, autoplay, true);
+              return;
+            }
+            settled = true;
+            handleYtError(code, token, parsed);
+            return;
+          }
+          if (data.event === "onReady") {
+            settled = true;
+            ytConfirmed = true;
+            loading = false;
+            adapter.setVolume(volume);
+            if (volume === 0) adapter.mute();
+            if (autoplay) adapter.playVideo();
+            setNotice("");
+            render();
+            return;
+          }
+          if (data.event === "onStateChange" && typeof data.info === "number") {
+            settled = true;
+            setNotice("");
+            handleYtState(data.info, token);
+            return;
+          }
+          if ((data.event === "infoDelivery" || data.event === "initialDelivery") && data.info) {
+            var info = data.info;
+            if (typeof info.currentTime === "number") {
+              adapter._time = info.currentTime;
+              position = info.currentTime;
+            }
+            if (typeof info.duration === "number" && info.duration > 0) {
+              adapter._duration = info.duration;
+              duration = info.duration;
+            }
+            if (info.videoData && info.videoData.title) {
+              adapter._title = info.videoData.title;
+              trackTitle = info.videoData.title;
+            }
+            if (typeof info.playerState === "number") {
+              settled = true;
+              handleYtState(info.playerState, token);
+            } else {
+              render();
+            }
+          }
+        }
+
+        readyTimer = setTimeout(function () {
+          if (token !== mountToken || settled) return;
+          if (IS_FILE && !identified) {
+            mountYouTubeEmbed(token, parsed, autoplay, true);
+          } else if (identified) {
+            /* Sem resposta: pode estar tocando (as respostas do player são
+               barradas pela origem do arquivo) ou bloqueado. Mantém o
+               player, assume que tocou e avisa o que fazer se houver silêncio. */
+            loading = false;
+            playing = !!autoplay;
+            setNotice("Tentando tocar a partir do arquivo local. Se não ouvir nada em alguns segundos, o YouTube bloqueou o player em arquivo local — nesse caso, use a versão online do player (https) ou abra a playlist direto no YouTube.",
+              { href: youtubeWatchUrl(parsed), label: "Abrir esta playlist no YouTube" });
+            render();
+          } else {
+            loading = false;
+            playing = false;
+            ytFailed = true;
+            setNotice("Não consegui carregar o player do YouTube. Pode ser bloqueio de extensão ou da rede a youtube.com. Toque no play para tentar de novo ou abra a playlist direto no YouTube.",
+              { href: youtubeWatchUrl(parsed), label: "Abrir esta playlist no YouTube" });
+            render();
+          }
+        }, identified ? 6000 : 9000);
+
+        var tries = 0;
+        handshake = setInterval(function () {
+          tries++;
+          if (settled || tries > 12 || token !== mountToken) {
+            clearInterval(handshake);
+            return;
+          }
+          handshakeSend();
+        }, 800);
+        iframe.addEventListener("load", handshakeSend);
+        window.addEventListener("message", onMessage);
+        ytPlayer = adapter;
+        els.ytHost.appendChild(iframe);
+      }
+
+      function mountYouTubeApi(token, parsed, autoplay) {
+        loadYouTubeApi().then(function (YT) {
+          if (token !== mountToken) return;
+          try { if (ytPlayer && ytPlayer.destroy) ytPlayer.destroy(); } catch (e) {}
+          els.ytHost.innerHTML = "";
+          var slot = document.createElement("div");
+          els.ytHost.appendChild(slot);
+          var playerVars = {
+            autoplay: autoplay ? 1 : 0,
+            controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
+            modestbranding: 1, playsinline: 1, rel: 0
+          };
+          if (/^https?:$/.test(window.location.protocol)) {
+            playerVars.origin = window.location.origin;
+          }
+          if (parsed.listId) {
+            playerVars.listType = "playlist";
+            playerVars.list = parsed.listId;
+          }
+          var player = new YT.Player(slot, {
+            width: "320", height: "180",
+            videoId: parsed.videoId || undefined,
+            playerVars: playerVars,
+            events: {
+              onReady: function () {
+                if (token !== mountToken) return;
+                ytConfirmed = true;
+                loading = false;
+                try {
+                  player.setVolume(volume);
+                  if (volume === 0) player.mute();
+                  if (autoplay) player.playVideo();
+                  var data = player.getVideoData();
+                  if (data && data.title) trackTitle = data.title;
+                } catch (e) {}
+                render();
+              },
+              onStateChange: function (e) { handleYtState(e.data, token); },
+              onError: function (e) {
+                if (token !== mountToken) return;
+                if (e.data === 153 || e.data === 152) {
+                  /* O iframe da API pode ter herdado uma política que
+                     esconde o Referer; o embed direto força a política certa. */
+                  mountYouTubeEmbed(token, parsed, autoplay, IS_FILE);
+                  return;
+                }
+                handleYtError(e.data, token, parsed);
+              }
+            }
+          });
+          ytPlayer = player;
+        }).catch(function () {
+          if (token !== mountToken) return;
+          mountYouTubeEmbed(token, parsed, autoplay, false);
+        });
+      }
+
+      /* ---------- montar player ---------- */
+      function mountCurrent(autoplay) {
+        var cur = current();
+        mountToken++;
+        var token = mountToken;
+        playing = false;
+        position = 0;
+        duration = 0;
+        setNotice("");
+        if (!cur) { loading = false; trackTitle = ""; render(); return; }
+        trackTitle = cur.name;
+        var parsed = parseLink(cur.url);
+        if (!parsed) {
+          loading = false;
+          setNotice("Esse link não parece ser do YouTube nem do Spotify. Apague e cole de novo.");
+          render();
+          return;
+        }
+        loading = true;
+        render();
+        try { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); } catch (e) {}
+        try { if (spotifyController && spotifyController.pause) spotifyController.pause(); } catch (e) {}
+
+        ytFailed = false;
+        ytConfirmed = false;
+        if (parsed.source === "youtube") {
+          if (IS_FILE) {
+            /* Arquivo local: o script da API não é confiável aqui e o
+               player precisa de identificação; vai direto ao embed. */
+            mountYouTubeEmbed(token, parsed, autoplay, false);
+          } else {
+            mountYouTubeApi(token, parsed, autoplay);
+          }
+        } else {
+          loadSpotifyApi().then(function (IFrameAPI) {
+            if (token !== mountToken) return;
+            try { if (spotifyController && spotifyController.destroy) spotifyController.destroy(); } catch (e) {}
+            els.spotifyHost.innerHTML = "";
+            var slot = document.createElement("div");
+            els.spotifyHost.appendChild(slot);
+            IFrameAPI.createController(slot, { uri: parsed.uri, width: 320, height: 152 }, function (controller) {
+              if (token !== mountToken) return;
+              spotifyController = controller;
+              controller.addListener("ready", function () {
+                if (token !== mountToken) return;
+                loading = false;
+                if (autoplay) controller.play();
+                render();
+              });
+              controller.addListener("playback_update", function (e) {
+                if (token !== mountToken || !e.data) return;
+                position = (e.data.position || 0) / 1000;
+                duration = (e.data.duration || 0) / 1000;
+                spotifyState = { position: position, duration: duration };
+                playing = !e.data.isPaused;
+                loading = !!e.data.isBuffering;
+                render();
+              });
+            });
+          }).catch(function () {
+            if (token !== mountToken) return;
+            loading = false;
+            setNotice("Não consegui carregar o player do Spotify. Confira a internet e toque no play para tentar de novo.",
+              { href: spotifyUrl(parsed), label: "Abrir esta lista no Spotify" });
+            render();
+          });
+        }
+      }
+
+      /* progresso do YouTube */
+      setInterval(function () {
+        var cur = current();
+        if (!cur || cur.source !== "youtube" || !ytPlayer) return;
+        try {
+          var t = ytPlayer.getCurrentTime();
+          var d = ytPlayer.getDuration();
+          if (typeof t === "number") position = t;
+          if (typeof d === "number" && d > 0) duration = d;
+          render();
+        } catch (e) {}
+      }, 500);
+
+      /* ---------- controles ---------- */
+      function togglePlay() {
+        var cur = current();
+        if (!cur) return;
+        if (cur.source === "youtube") {
+          if (!ytPlayer || ytFailed) {
+            mountCurrent(true);
+            return;
+          }
+          setNotice("");
+          try {
+            if (playing) ytPlayer.pauseVideo(); else ytPlayer.playVideo();
+            if (!ytConfirmed) {
+              /* Player sem resposta (arquivo local): reflete o comando na tela. */
+              playing = !playing;
+              loading = false;
+              render();
+            }
+          } catch (e) {}
+        } else {
+          if (!spotifyController) {
+            mountCurrent(true);
+            return;
+          }
+          setNotice("");
+          spotifyController.togglePlay();
+        }
+      }
+
+      function next() {
+        var cur = current();
+        if (!cur) return;
+        if (cur.source === "youtube") {
+          var parsed = parseLink(cur.url);
+          try {
+            if (parsed && parsed.listId && ytPlayer) ytPlayer.nextVideo();
+            else if (ytPlayer && duration > 0) ytPlayer.seekTo(duration, true);
+          } catch (e) {}
+        } else if (spotifyController && spotifyState.duration > 0) {
+          spotifyController.seek(Math.max(0, spotifyState.duration - 0.2));
+        }
+      }
+
+      function prev() {
+        var cur = current();
+        if (!cur) return;
+        if (cur.source === "youtube") {
+          var parsed = parseLink(cur.url);
+          try {
+            if (!ytPlayer) return;
+            if (position > 4 || !(parsed && parsed.listId)) ytPlayer.seekTo(0, true);
+            else ytPlayer.previousVideo();
+          } catch (e) {}
+        } else if (spotifyController) {
+          spotifyController.restart();
+        }
+      }
+
+      function seekTo(sec) {
+        position = sec;
+        var cur = current();
+        if (!cur) { render(); return; }
+        try {
+          if (cur.source === "youtube" && ytPlayer) ytPlayer.seekTo(sec, true);
+          else if (cur.source === "spotify" && spotifyController) spotifyController.seek(sec);
+        } catch (e) {}
+        render();
+      }
+
+      function changeVolume(v) {
+        volume = Math.min(100, Math.max(0, v));
+        try {
+          if (ytPlayer) {
+            ytPlayer.setVolume(volume);
+            if (volume === 0) ytPlayer.mute(); else ytPlayer.unMute();
+          }
+        } catch (e) {}
+        render();
+      }
+
+      function selectPlaylist(p, autoplay) {
+        currentId = p.id;
+        started = true;
+        els.panelOverlay.hidden = true;
+        els.blackout.hidden = true;
+        mountCurrent(autoplay);
+      }
+
+      /* ---------- baixar o arquivo ---------- */
+      function downloadFile() {
+        var data = {
+          playlists: userPlaylists().map(function (p) {
+            return { id: p.id, name: p.name, url: p.url, source: p.source };
+          }),
+          volume: volume,
+          currentId: started && current() ? current().id : null
+        };
+        var json = JSON.stringify(data).replace(/</g, "\\u003c");
+        var html = SOURCE.replace(
+          /\/\*__DADOS__\*\/[\s\S]*?\/\*__FIM_DADOS__\*\//,
+          function () { return "/*__DADOS__*/" + json + "/*__FIM_DADOS__*/"; }
+        );
+        var blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "player-discreto.html";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        showToast(userPlaylists().length
+          ? "Arquivo baixado com suas listas e os mixes dentro. Abra ele no navegador do PC."
+          : "Arquivo baixado com os mixes prontos. Abra ele no navegador do PC.");
+      }
+
+      /* ---------- eventos ---------- */
+      document.querySelectorAll("[data-add-form]").forEach(function (form) {
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var urlInput = form.querySelector(".url-input");
+          var nameInput = form.querySelector(".name-input");
+          var error = form.querySelector(".form-error");
+          var parsed = parseLink(urlInput.value);
+          if (!parsed) {
+            error.textContent = "Esse link não parece ser do YouTube nem do Spotify. Confira e cole de novo.";
+            error.hidden = false;
+            return;
+          }
+          error.hidden = true;
+          var name = nameInput.value.trim().replace(/\/\*__FIM_DADOS__\*\//g, "");
+          var p = {
+            id: nextId++,
+            name: name || defaultName(parsed),
+            url: urlInput.value.trim(),
+            source: parsed.source
+          };
+          playlists.push(p);
+          urlInput.value = "";
+          nameInput.value = "";
+          selectPlaylist(p, true);
+          showToast("Lista adicionada. Baixe o arquivo para levar ela pro PC.");
+        });
+      });
+
+      document.addEventListener("click", function (e) {
+        var presetBtn = e.target.closest("[data-preset-id]");
+        var userBtn = e.target.closest("[data-user-id]");
+        var btn = presetBtn || userBtn;
+        if (!btn) return;
+        var id = Number(btn.getAttribute(presetBtn ? "data-preset-id" : "data-user-id"));
+        var p = playlists.find(function (x) { return x.id === id; });
+        if (p) selectPlaylist(p, true);
+      });
+
+      els.playlistList.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-action]");
+        if (!btn) return;
+        var id = Number(btn.getAttribute("data-id"));
+        var p = playlists.find(function (x) { return x.id === id; });
+        var action = btn.getAttribute("data-action");
+        if (action === "play" && p) selectPlaylist(p, true);
+        else if (action === "rename") {
+          editingId = editingId === id ? null : id;
+          confirmDeleteId = null;
+          renderList();
+        } else if (action === "delete") {
+          confirmDeleteId = confirmDeleteId === id ? null : id;
+          editingId = null;
+          renderList();
+        } else if (action === "delete-cancel") {
+          confirmDeleteId = null;
+          renderList();
+        } else if (action === "delete-confirm") {
+          var wasCurrent = current() && current().id === id;
+          playlists = playlists.filter(function (x) { return x.id !== id; });
+          confirmDeleteId = null;
+          editingId = null;
+          if (wasCurrent) {
+            var rest = userPlaylists();
+            currentId = rest.length ? rest[0].id : null;
+            if (!currentId) started = false;
+            try { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); } catch (err) {}
+            try { if (spotifyController && spotifyController.pause) spotifyController.pause(); } catch (err) {}
+            mountCurrent(false);
+          } else {
+            render();
+          }
+        }
+      });
+
+      els.playlistList.addEventListener("submit", function (e) {
+        var form = e.target.closest("[data-rename-form]");
+        if (!form) return;
+        e.preventDefault();
+        var id = Number(form.getAttribute("data-id"));
+        var name = form.querySelector(".rename-input").value.trim().replace(/\/\*__FIM_DADOS__\*\//g, "");
+        if (!name) return;
+        playlists.forEach(function (p) { if (p.id === id) p.name = name; });
+        editingId = null;
+        render();
+      });
+
+      function openPanel() {
+        editingId = null;
+        confirmDeleteId = null;
+        els.panelOverlay.hidden = false;
+        renderList();
+      }
+      $("btnLists").addEventListener("click", openPanel);
+      $("btnAdd").addEventListener("click", openPanel);
+      els.currentName.addEventListener("click", openPanel);
+      $("btnClosePanel").addEventListener("click", function () { els.panelOverlay.hidden = true; });
+      els.panelOverlay.addEventListener("click", function (e) {
+        if (e.target === els.panelOverlay) els.panelOverlay.hidden = true;
+      });
+
+      document.querySelectorAll("[data-download]").forEach(function (btn) {
+        btn.addEventListener("click", downloadFile);
+      });
+      $("btnDownloadTop").addEventListener("click", downloadFile);
+
+      $("btnBlackout").addEventListener("click", function () {
+        els.toast.hidden = true;
+        els.blackout.hidden = false;
+      });
+      els.blackout.addEventListener("click", function () { els.blackout.hidden = true; });
+
+      els.btnPlay.addEventListener("click", togglePlay);
+      $("btnNext").addEventListener("click", next);
+      $("btnPrev").addEventListener("click", prev);
+      els.seek.addEventListener("input", function () { seekTo(Number(els.seek.value)); });
+      els.volume.addEventListener("input", function () { changeVolume(Number(els.volume.value)); });
+      els.btnMute.addEventListener("click", function () { changeVolume(volume === 0 ? 70 : 0); });
+
+      document.addEventListener("keydown", function (e) {
+        var target = e.target;
+        var tag = target && target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        if (e.key === "Escape") {
+          if (!els.blackout.hidden) els.blackout.hidden = true;
+          else if (!els.panelOverlay.hidden) els.panelOverlay.hidden = true;
+          return;
+        }
+        if (!els.panelOverlay.hidden) return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          togglePlay();
+        } else if (e.key === "ArrowRight") next();
+        else if (e.key === "ArrowLeft") prev();
+        else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          changeVolume(volume + 5);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          changeVolume(volume - 5);
+        }
+      });
+
+      /* fone / teclas de mídia */
+      function updateMediaSession() {
+        if (!("mediaSession" in navigator)) return;
+        try {
+          var cur = current();
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: trackTitle || "Player Discreto",
+            artist: cur && cur.source === "spotify" ? "Spotify" : "YouTube"
+          });
+          navigator.mediaSession.setActionHandler("play", function () { if (!playing) togglePlay(); });
+          navigator.mediaSession.setActionHandler("pause", function () { if (playing) togglePlay(); });
+          navigator.mediaSession.setActionHandler("nexttrack", next);
+          navigator.mediaSession.setActionHandler("previoustrack", prev);
+        } catch (e) {}
+      }
+
+      /* ---------- início ---------- */
+      if (current()) started = true;
+      render();
+      if (current()) mountCurrent(false);
+      /* Pré-carrega a API para o primeiro play responder rápido (só https;
+         no arquivo local o caminho é o embed direto). */
+      if (!IS_FILE) {
+        setTimeout(function () { loadYouTubeApi().catch(function () {}); }, 400);
+      }
+    </script>
+  </body>
+</html>
